@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>BD合作方风险风控系统（最终完整版）</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<style>
+*{box-sizing:border-box;font-family:"Microsoft YaHei",sans-serif}
+body{background:#f5f7fa;max-width:1200px;margin:0 auto;padding:20px}
+.card{background:#fff;border-radius:12px;padding:24px;margin-bottom:20px;box-shadow:0 2px 10px rgba(0,0,0,0.06)}
+.title{font-size:20px;font-weight:bold;color:#1a73e8;margin-bottom:16px}
+.form-row{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:12px}
+.form-item{flex:1;min-width:260px}
+label{display:block;margin-bottom:6px;font-weight:500;color:#333}
+input,select{width:100%;padding:10px 12px;border:1px solid #ddd;border-radius:6px;font-size:14px}
+.btn-box{display:flex;flex-wrap:wrap;gap:12px;margin:20px 0}
+button{padding:10px 20px;border:none;border-radius:6px;background:#1a73e8;color:#fff;font-size:14px;cursor:pointer}
+button.gray{background:#6b7280}
+button.red{background:#d92525}
+button.green{background:#0e8237}
+.table-box{overflow-x:auto;margin-top:20px}
+table{width:100%;border-collapse:collapse;background:#fff}
+th,td{padding:10px;text-align:left;border:1px solid #eee;font-size:14px}
+th{background:#f5f7fa;font-weight:bold}
+.risk-low{background:#e6f4ea;color:#0e8237;font-weight:bold}
+.risk-mid{background:#fff7e6;color:#ad5700;font-weight:bold}
+.risk-high{background:#ffebee;color:#c80027;font-weight:bold}
+.del-btn{color:#d92525;cursor:pointer}
+#exportArea{display:none}
+</style>
+</head>
+<body>
+
+<div class="card">
+  <div class="title">BD合作方风险风控系统（最终完整版·免费）</div>
+
+  <div class="form-row">
+    <div class="form-item"><label>企业全称</label><input type="text" id="companyName"></div>
+    <div class="form-item"><label>统一社会信用代码</label><input type="text" id="creditCode"></div>
+  </div>
+  <div class="form-row">
+    <div class="form-item"><label>联系人</label><input type="text" id="contactUser"></div>
+    <div class="form-item"><label>联系电话</label><input type="text" id="contactPhone"></div>
+  </div>
+  <div class="form-row">
+    <div class="form-item"><label>合作类型</label>
+      <select id="coopType">
+        <option value="old_old">老客户老业务</option>
+        <option value="old_new">老客户新业务</option>
+        <option value="new_new">新客户新业务</option>
+      </select>
+    </div>
+    <div class="form-item"><label>合作行业</label>
+      <select id="coopIndustry">
+        <option value="ai">AI大模型/AI应用</option>
+        <option value="ott">OTT/IPTV/智能电视/投影</option>
+        <option value="wear">智能穿戴/AI耳机</option>
+        <option value="pet">智能宠物/AI鱼缸</option>
+        <option value="other">其他行业</option>
+      </select>
+    </div>
+  </div>
+  <div class="form-row">
+    <div class="form-item"><label>合作金额</label><input type="text" id="coopAmount"></div>
+    <div class="form-item"><label>账期</label>
+      <select id="payTerm">
+        <option value="pre">预付</option>
+        <option value="month">月结</option>
+        <option value="season">季结</option>
+        <option value="other">其他</option>
+      </select>
+    </div>
+  </div>
+  <div class="form-row">
+    <div class="form-item"><label>经营异常</label>
+      <select id="isAbnormal"><option value="no">无</option><option value="yes">有</option><option value="unk">未知</option></select>
+    </div>
+    <div class="form-item"><label>法律诉讼</label>
+      <select id="hasLawsuit"><option value="no">无</option><option value="few">少量</option><option value="many">较多</option></select>
+    </div>
+  </div>
+  <div class="form-row">
+    <div class="form-item"><label>失信/被执行</label>
+      <select id="isDishonest"><option value="no">无</option><option value="yes">有</option><option value="unk">未知</option></select>
+    </div>
+    <div class="form-item"><label>行业资质/牌照</label>
+      <select id="hasLicense"><option value="yes">有</option><option value="no">无</option><option value="unk">未知</option></select>
+    </div>
+  </div>
+
+  <div class="btn-box">
+    <button class="green" onclick="addItem()">加入风控列表</button>
+    <button onclick="exportAllExcel()">导出Excel（带颜色）</button>
+    <button onclick="exportPDF()" class="gray">导出PDF报告</button>
+    <button class="red" onclick="clearAll()">清空全部数据</button>
+  </div>
+
+  <div class="table-box">
+    <table id="table">
+      <thead>
+        <tr>
+          <th>企业名称</th><th>合作类型</th><th>行业</th><th>金额</th><th>经营异常</th>
+          <th>诉讼</th><th>失信</th><th>资质</th><th>风险等级</th><th>操作</th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<div id="exportArea"></div>
+
+<script>
+let list = [];
+const { jsPDF } = jspdf;
+
+function getRisk(obj) {
+  let level = "low";
+  let text = "低风险 · 正常签约";
+  if (obj.isDishonest === "yes") {
+    level = "high";
+    text = "高风险 · 禁止/暂缓合作";
+  } else if (obj.hasLawsuit === "many") {
+    level = "high";
+    text = "高风险 · 审慎评估";
+  } else if (obj.isAbnormal === "yes" || obj.hasLawsuit === "few") {
+    level = "mid";
+    text = "中风险 · 谨慎签约";
+  }
+  if (obj.coopType === "new_new" && level === "low") {
+    level = "mid";
+    text = "中风险 · 新客户上浮";
+  }
+  if ((obj.coopIndustry === "ott" || obj.coopIndustry === "ai") && obj.hasLicense === "no" && level === "low") {
+    level = "mid";
+    text = "中风险 · 行业资质缺失";
+  }
+  return { level, text };
+}
+
+function render() {
+  const tb = document.getElementById("tbody");
+  tb.innerHTML = "";
+  list.forEach((it, idx) => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${it.name}</td>
+      <td>${it.coopTypeText}</td>
+      <td>${it.indText}</td>
+      <td>${it.amount}</td>
+      <td>${it.abnText}</td>
+      <td>${it.lawText}</td>
+      <td>${it.disText}</td>
+      <td>${it.licText}</td>
+      <td class="risk-${it.risk}">${it.riskText}</td>
+      <td><span class="del-btn" onclick="del(${idx})">删除</span></td>
+    `;
+    tb.appendChild(tr);
+  });
+}
+
+function addItem() {
+  const name = document.getElementById("companyName").value.trim();
+  if (!name) { alert("请输入企业名称"); return; }
+
+  const coopType = document.getElementById("coopType").value;
+  const ind = document.getElementById("coopIndustry").value;
+  const abn = document.getElementById("isAbnormal").value;
+  const law = document.getElementById("hasLawsuit").value;
+  const dis = document.getElementById("isDishonest").value;
+  const lic = document.getElementById("hasLicense").value;
+
+  const riskInfo = getRisk({ coopType, coopIndustry: ind, isAbnormal: abn, hasLawsuit: law, isDishonest: dis, hasLicense: lic });
+
+  list.push({
+    name,
+    credit: document.getElementById("creditCode").value,
+    user: document.getElementById("contactUser").value,
+    phone: document.getElementById("contactPhone").value,
+    coopTypeText: document.getElementById("coopType").options[coopType.selectedIndex].text,
+    indText: document.getElementById("coopIndustry").options[ind.selectedIndex].text,
+    amount: document.getElementById("coopAmount").value,
+    payText: document.getElementById("payTerm").options[document.getElementById("payTerm").selectedIndex].text,
+    abnText: document.getElementById("isAbnormal").options[abn.selectedIndex].text,
+    lawText: document.getElementById("hasLawsuit").options[law.selectedIndex].text,
+    disText: document.getElementById("isDishonest").options[dis.selectedIndex].text,
+    licText: document.getElementById("hasLicense").options[lic.selectedIndex].text,
+    risk: riskInfo.level,
+    riskText: riskInfo.text
+  });
+  render();
+}
+
+function del(idx) {
+  list.splice(idx, 1);
+  render();
+}
+
+function clearAll() {
+  if (!confirm("确定清空所有客户数据？")) return;
+  list = [];
+  render();
+}
+
+function exportAllExcel() {
+  if (list.length === 0) return alert("暂无数据");
+  const header = ["企业全称","统一社会信用代码","联系人","电话","合作类型","行业","金额","账期","经营异常","诉讼","失信","资质","风险等级"];
+  const body = list.map(it => [
+    it.name,it.credit,it.user,it.phone,it.coopTypeText,it.indText,it.amount,it.payText,
+    it.abnText,it.lawText,it.disText,it.licText,it.riskText
+  ]);
+  const ws = XLSX.utils.aoa_to_sheet([header,...body]);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "风控清单");
+  XLSX.writeFile(wb, "合作方风险评估报告.xlsx");
+}
+
+async function exportPDF() {
+  if (list.length === 0) return alert("暂无数据");
+  const area = document.getElementById("exportArea");
+  area.innerHTML = `<div style="padding:20px;font-size:14px">
+    <h3 style="text-align:center">合作方风险评估报告</h3>
+    <table border="1" cellpadding="4" width="100%" style="border-collapse:collapse">
+      <tr style="background:#f5f5f5">
+        <th>企业名称</th><th>类型</th><th>行业</th><th>风险等级</th>
+      </tr>
+      ${list.map(it=>`<tr>
+        <td>${it.name}</td>
+        <td>${it.coopTypeText}</td>
+        <td>${it.indText}</td>
+        <td>${it.riskText}</td>
+      </tr>`).join('')}
+    </table>
+  </div>`;
+  const canvas = await html2canvas(area);
+  const imgData = canvas.toDataURL("image/png");
+  const pdf = new jsPDF("p", "mm", "a4");
+  const imgWidth = 190;
+  const imgHeight = canvas.height * imgWidth / canvas.width;
+  pdf.addImage(imgData, "PNG", 10, 10, imgWidth, imgHeight);
+  pdf.save("合作方风险评估报告.pdf");
+  area.innerHTML = "";
+}
+</script>
+</body>
+</html>
